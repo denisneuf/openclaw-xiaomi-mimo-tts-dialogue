@@ -1,9 +1,20 @@
 {
+  "$schema": "../../docs/schemas/plugin.json",
   "id": "xiaomi-mimo-tts-dialogue",
   "name": "Xiaomi MiMo TTS Dialogue",
-  "description": "Multi-voice dialogue generator for Xiaomi MiMo TTS built-in voices (speakerVoice)",
-  "version": "1.0.0",
+  "description": "Multi-voice dialogue generator for Xiaomi MiMo built-in TTS voices",
+  "kind": "plugin",
   "entry": "index.mjs",
-  "type": "plugin",
-  "capabilities": []
+  "homepage": "https://github.com/denisneuf/openclaw-xiaomi-mimo-tts-dialogue",
+  "author": "denisneuf",
+  "license": "MIT",
+  "enabledByDefault": true,
+  "contracts": {
+    "commands": ["xd"]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  }
 }
