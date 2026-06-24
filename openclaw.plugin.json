@@ -1,0 +1,9 @@
+{
+  "id": "xiaomi-mimo-tts-dialogue",
+  "name": "Xiaomi MiMo TTS Dialogue",
+  "description": "Multi-voice dialogue generator for Xiaomi MiMo TTS built-in voices (speakerVoice)",
+  "version": "1.0.0",
+  "entry": "index.mjs",
+  "type": "plugin",
+  "capabilities": []
+}
