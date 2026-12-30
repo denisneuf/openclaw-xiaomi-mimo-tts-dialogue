@@ -38,25 +38,25 @@ async function synthesizeSegment({ persona, text, outputPath }) {
   if (!apiKey) throw new Error(`${API_KEY_ENV} not set`);
 
   // VoiceDesign: modelo voicedesign, estilo de la persona en el mensaje user,
-  // sin speaker_voice. Básicas: modelo mimo-v2.5-tts, speaker_voice en audio
-  // y estilo neutro en el mensaje user, como hace el core TTS; con un mensaje
-  // genérico la API ignora la voz y cae a timbre femenino (medido: Dean
-  // 224 Hz con "Generate speech", 85 Hz desde el webchat).
+  // sin voz en audio. Básicas: modelo mimo-v2.5-tts y la voz en audio.voice,
+  // como manda el proveedor xiaomi del core; con audio.speaker_voice la API
+  // ignora la voz y cae a timbre femenino (medido: Dean 224-242 Hz con
+  // speaker_voice, 85 Hz desde el webchat). Sin mensaje user en básicas,
+  // igual que el core sin estilo configurado.
   const model = isVoiceDesign ? VOICEDESIGN_MODEL : DEFAULT_MODEL;
-  const userContent = isVoiceDesign ? style : "Bright, natural, conversational tone.";
+  const messages = isVoiceDesign
+    ? [{ role: "user", content: style }, { role: "assistant", content: text }]
+    : [{ role: "assistant", content: text }];
   const audioConfig = isVoiceDesign
     ? { format: "mp3", optimize_text_preview: false }
-    : { format: "mp3", speaker_voice: speakerVoice };
+    : { format: "mp3", voice: speakerVoice };
 
   const response = await fetch(`${DEFAULT_BASE_URL}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "api-key": apiKey },
     body: JSON.stringify({
       model,
-      messages: [
-        { role: "user", content: userContent },
-        { role: "assistant", content: text }
-      ],
+      messages,
       audio: audioConfig
     }),
     signal: AbortSignal.timeout(30_000),
