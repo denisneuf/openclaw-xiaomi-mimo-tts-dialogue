@@ -10,7 +10,8 @@
   "license": "MIT",
   "enabledByDefault": true,
   "contracts": {
-    "commands": ["xd"]
+    "commands": ["xd"],
+    "tools": ["synthesize"]
   },
   "configSchema": {
     "type": "object",
