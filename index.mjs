@@ -9,11 +9,147 @@ const DEFAULT_MODEL = "mimo-v2.5-tts";
 const DEFAULT_BASE_URL = "https://api.xiaomimimo.com/v1";
 const API_KEY_ENV = "XIAOMI_API_KEY";
 
+// Shared synthesis logic used by both the command and the tool
+async function synthesizeSegment({ persona, text, outputPath }) {
+  // Load personas from openclaw.json
+  let personas = {};
+  try {
+    const config = JSON.parse(readFileSync(
+      path.resolve(os.homedir(), ".openclaw/openclaw.json"), "utf8"
+    ));
+    personas = config.tts?.personas || config.messages?.tts?.personas || {};
+  } catch (e) { /* ignore */ }
+
+  const p = personas[persona];
+  if (!p?.providers?.xiaomi?.speakerVoice) {
+    throw new Error(`Persona "${persona}" not found or missing xiaomi speakerVoice`);
+  }
+  const speakerVoice = p.providers.xiaomi.speakerVoice;
+
+  const apiKey = process.env[API_KEY_ENV];
+  if (!apiKey) throw new Error(`${API_KEY_ENV} not set`);
+
+  const response = await fetch(`${DEFAULT_BASE_URL}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "api-key": apiKey },
+    body: JSON.stringify({
+      model: DEFAULT_MODEL,
+      messages: [
+        { role: "user", content: "Generate speech" },
+        { role: "assistant", content: text }
+      ],
+      audio: {
+        format: "mp3",
+        optimize_text_preview: false,
+        speaker_voice: speakerVoice
+      }
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  if (!response.ok) {
+    const t = await response.text().catch(() => "");
+    throw new Error(`HTTP ${response.status}: ${t}`);
+  }
+
+  const json = await response.json();
+  const audioData = json?.choices?.[0]?.message?.audio?.data;
+  if (!audioData) throw new Error("no audio data in response");
+
+  const buf = Buffer.from(audioData, "base64");
+  mkdirSync(path.dirname(outputPath), { recursive: true });
+  writeFileSync(outputPath, buf);
+
+  const stats = readFileSync(outputPath);
+  return { path: outputPath, size: stats.length, speakerVoice };
+}
+
 export default definePluginEntry({
   id: PROVIDER_ID,
   name: "Xiaomi MiMo TTS Dialogue",
   description: "Multi-voice dialogue generator for Xiaomi MiMo built-in TTS",
   register(api) {
+    // Tool factory for agent-invokable synthesis
+    const synthesizeToolFactory = (ctx) => ({
+      name: "synthesize",
+      description: "Synthesize a single line of dialogue with a specific persona. Returns path, size, and duration of the generated MP3.",
+      parameters: {
+        type: "object",
+        properties: {
+          persona: {
+            type: "string",
+            description: "Persona key from tts.personas (e.g., mia, chloe, su_da, milo, dean, miao_tang, mo_li, bai_hua, mimo_default)",
+            enum: ["mia", "chloe", "su_da", "milo", "dean", "miao_tang", "mo_li", "bai_hua", "mimo_default"]
+          },
+          text: {
+            type: "string",
+            description: "Text to synthesize"
+          },
+          outputPath: {
+            type: "string",
+            description: "Optional explicit output path. If omitted, saves to test_story/cap01/raw/<manifest-filename>.mp3"
+          }
+        },
+        required: ["persona", "text"]
+      },
+      async execute(toolCallId, params, signal, onUpdate) {
+        const { persona, text, outputPath } = params;
+
+        // Determine output path: if not provided, use test_story/cap01/raw/ with manifest-style name
+        let finalOutputPath = outputPath;
+        if (!finalOutputPath) {
+          // Map persona to voice label for filename
+          const voiceMap = {
+            mia: "mia",
+            chloe: "chloe",
+            su_da: "su_da",
+            milo: "milo",
+            dean: "dean",
+            miao_tang: "miao_tang",
+            mo_li: "mo_li",
+            bai_hua: "bai_hua",
+            mimo_default: "mimo_default"
+          };
+          const voiceLabel = voiceMap[persona] || persona;
+          // Caller should provide the index/filename via outputPath; fallback to tmp
+          finalOutputPath = path.join(os.tmpdir(), `synth-${Date.now()}-${voiceLabel}.mp3`);
+        }
+
+        try {
+          const result = await synthesizeSegment({ persona, text, outputPath: finalOutputPath });
+          // Get duration via ffprobe if available
+          let duration = null;
+          try {
+            const { stdout } = await import("node:child_process").then(m => 
+              new Promise((resolve, reject) => {
+                m.execFile("ffprobe", [
+                  "-v", "error", "-show_entries", "format=duration",
+                  "-of", "default=noprint_wrappers=1:nokey=1", result.path
+                ], { timeout: 10_000 }, (err, stdout, stderr) => {
+                  if (err) reject(err);
+                  else resolve({ stdout, stderr });
+                });
+              })
+            );
+            duration = parseFloat(stdout.trim());
+          } catch {}
+
+          return {
+            text: `✅ Synthesized: ${path.basename(result.path)} (${(result.size / 1024).toFixed(1)} KB${duration ? `, ${duration.toFixed(2)}s` : ""})`,
+            path: result.path,
+            size: result.size,
+            duration,
+            speakerVoice: result.speakerVoice
+          };
+        } catch (e) {
+          return { text: `❌ Synthesis failed: ${e.message}`, isError: true };
+        }
+      }
+    });
+
+    api.registerTool(synthesizeToolFactory, { name: "synthesize" });
+
+    // Existing /xd command
     api.registerCommand({
       name: "xd",
       description: "Generate multi-voice dialogue. Usage: /xd voice:: text || voice:: text [--title <name> --out <dir>]",
