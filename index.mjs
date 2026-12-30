@@ -37,72 +37,46 @@ async function synthesizeSegment({ persona, text, outputPath }) {
   const apiKey = process.env[API_KEY_ENV];
   if (!apiKey) throw new Error(`${API_KEY_ENV} not set`);
 
-  if (isVoiceDesign) {
-    // VoiceDesign endpoint: style in first message, no speaker_voice
-    const response = await fetch(`${DEFAULT_BASE_URL}/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "api-key": apiKey },
-      body: JSON.stringify({
-        model: VOICEDESIGN_MODEL,
-        messages: [
-          { role: "user", content: style },
-          { role: "assistant", content: text }
-        ],
-        audio: { format: "mp3", optimize_text_preview: false }
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
+  // VoiceDesign: modelo voicedesign, estilo de la persona en el mensaje user,
+  // sin speaker_voice. Básicas: modelo mimo-v2.5-tts, speaker_voice en audio
+  // y estilo neutro en el mensaje user, como hace el core TTS; con un mensaje
+  // genérico la API ignora la voz y cae a timbre femenino (medido: Dean
+  // 224 Hz con "Generate speech", 85 Hz desde el webchat).
+  const model = isVoiceDesign ? VOICEDESIGN_MODEL : DEFAULT_MODEL;
+  const userContent = isVoiceDesign ? style : "Bright, natural, conversational tone.";
+  const audioConfig = isVoiceDesign
+    ? { format: "mp3", optimize_text_preview: false }
+    : { format: "mp3", speaker_voice: speakerVoice };
 
-    if (!response.ok) {
-      const t = await response.text().catch(() => "");
-      throw new Error(`HTTP ${response.status}: ${t}`);
-    }
+  const response = await fetch(`${DEFAULT_BASE_URL}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "api-key": apiKey },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "user", content: userContent },
+        { role: "assistant", content: text }
+      ],
+      audio: audioConfig
+    }),
+    signal: AbortSignal.timeout(30_000),
+  });
 
-    const json = await response.json();
-    const audioData = json?.choices?.[0]?.message?.audio?.data;
-    if (!audioData) throw new Error("no audio data in response");
-
-    const buf = Buffer.from(audioData, "base64");
-    mkdirSync(path.dirname(outputPath), { recursive: true });
-    writeFileSync(outputPath, buf);
-
-    const stats = readFileSync(outputPath);
-    return { path: outputPath, size: stats.length, speakerVoice: `VoiceDesign:${persona}` };
-  } else {
-    // Predefined voice endpoint
-    const response = await fetch(`${DEFAULT_BASE_URL}/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "api-key": apiKey },
-      body: JSON.stringify({
-        model: DEFAULT_MODEL,
-        messages: [
-          { role: "user", content: "Generate speech" },
-          { role: "assistant", content: text }
-        ],
-        audio: {
-          format: "mp3",
-          speaker_voice: speakerVoice
-        }
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
-
-    if (!response.ok) {
-      const t = await response.text().catch(() => "");
-      throw new Error(`HTTP ${response.status}: ${t}`);
-    }
-
-    const json = await response.json();
-    const audioData = json?.choices?.[0]?.message?.audio?.data;
-    if (!audioData) throw new Error("no audio data in response");
-
-    const buf = Buffer.from(audioData, "base64");
-    mkdirSync(path.dirname(outputPath), { recursive: true });
-    writeFileSync(outputPath, buf);
-
-    const stats = readFileSync(outputPath);
-    return { path: outputPath, size: stats.length, speakerVoice };
+  if (!response.ok) {
+    const t = await response.text().catch(() => "");
+    throw new Error(`HTTP ${response.status}: ${t}`);
   }
+
+  const json = await response.json();
+  const audioData = json?.choices?.[0]?.message?.audio?.data;
+  if (!audioData) throw new Error("no audio data in response");
+
+  const buf = Buffer.from(audioData, "base64");
+  mkdirSync(path.dirname(outputPath), { recursive: true });
+  writeFileSync(outputPath, buf);
+
+  const stats = readFileSync(outputPath);
+  return { path: outputPath, size: stats.length, speakerVoice: isVoiceDesign ? `VoiceDesign:${persona}` : speakerVoice };
 }
 
 export default definePluginEntry({
