@@ -40,7 +40,6 @@ async function synthesizeSegment({ persona, text, outputPath }) {
       ],
       audio: {
         format: "mp3",
-        optimize_text_preview: false,
         speaker_voice: speakerVoice
       }
     }),
