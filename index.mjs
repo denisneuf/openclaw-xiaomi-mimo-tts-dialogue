@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import os from "node:os";
 
+const VOICEDESIGN_PROVIDER_ID = "xiaomi-voicedesign";
+const VOICEDESIGN_MODEL = "mimo-v2.5-tts-voicedesign";
 const PROVIDER_ID = "xiaomi-mimo-tts-dialogue";
 const DEFAULT_MODEL = "mimo-v2.5-tts";
 const DEFAULT_BASE_URL = "https://api.xiaomimimo.com/v1";
@@ -22,45 +24,85 @@ async function synthesizeSegment({ persona, text, outputPath }) {
 
   const p = personas[persona];
   if (!p?.providers?.xiaomi?.speakerVoice) {
-    throw new Error(`Persona "${persona}" not found or missing xiaomi speakerVoice`);
+    // Check for VoiceDesign provider
+    if (!p?.providers?.[VOICEDESIGN_PROVIDER_ID]?.style) {
+      throw new Error(`Persona "${persona}" not found or missing xiaomi speakerVoice / xiaomi-voicedesign style`);
+    }
   }
-  const speakerVoice = p.providers.xiaomi.speakerVoice;
+  
+  const isVoiceDesign = !!p?.providers?.[VOICEDESIGN_PROVIDER_ID]?.style;
+  const speakerVoice = isVoiceDesign ? null : p.providers.xiaomi.speakerVoice;
+  const style = isVoiceDesign ? p.providers[VOICEDESIGN_PROVIDER_ID].style : null;
 
   const apiKey = process.env[API_KEY_ENV];
   if (!apiKey) throw new Error(`${API_KEY_ENV} not set`);
 
-  const response = await fetch(`${DEFAULT_BASE_URL}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "api-key": apiKey },
-    body: JSON.stringify({
-      model: DEFAULT_MODEL,
-      messages: [
-        { role: "user", content: "Generate speech" },
-        { role: "assistant", content: text }
-      ],
-      audio: {
-        format: "mp3",
-        speaker_voice: speakerVoice
-      }
-    }),
-    signal: AbortSignal.timeout(30_000),
-  });
+  if (isVoiceDesign) {
+    // VoiceDesign endpoint: style in first message, no speaker_voice
+    const response = await fetch(`${DEFAULT_BASE_URL}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "api-key": apiKey },
+      body: JSON.stringify({
+        model: VOICEDESIGN_MODEL,
+        messages: [
+          { role: "user", content: style },
+          { role: "assistant", content: text }
+        ],
+        audio: { format: "mp3", optimize_text_preview: false }
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
 
-  if (!response.ok) {
-    const t = await response.text().catch(() => "");
-    throw new Error(`HTTP ${response.status}: ${t}`);
+    if (!response.ok) {
+      const t = await response.text().catch(() => "");
+      throw new Error(`HTTP ${response.status}: ${t}`);
+    }
+
+    const json = await response.json();
+    const audioData = json?.choices?.[0]?.message?.audio?.data;
+    if (!audioData) throw new Error("no audio data in response");
+
+    const buf = Buffer.from(audioData, "base64");
+    mkdirSync(path.dirname(outputPath), { recursive: true });
+    writeFileSync(outputPath, buf);
+
+    const stats = readFileSync(outputPath);
+    return { path: outputPath, size: stats.length, speakerVoice: `VoiceDesign:${persona}` };
+  } else {
+    // Predefined voice endpoint
+    const response = await fetch(`${DEFAULT_BASE_URL}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "api-key": apiKey },
+      body: JSON.stringify({
+        model: DEFAULT_MODEL,
+        messages: [
+          { role: "user", content: "Generate speech" },
+          { role: "assistant", content: text }
+        ],
+        audio: {
+          format: "mp3",
+          speaker_voice: speakerVoice
+        }
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+
+    if (!response.ok) {
+      const t = await response.text().catch(() => "");
+      throw new Error(`HTTP ${response.status}: ${t}`);
+    }
+
+    const json = await response.json();
+    const audioData = json?.choices?.[0]?.message?.audio?.data;
+    if (!audioData) throw new Error("no audio data in response");
+
+    const buf = Buffer.from(audioData, "base64");
+    mkdirSync(path.dirname(outputPath), { recursive: true });
+    writeFileSync(outputPath, buf);
+
+    const stats = readFileSync(outputPath);
+    return { path: outputPath, size: stats.length, speakerVoice };
   }
-
-  const json = await response.json();
-  const audioData = json?.choices?.[0]?.message?.audio?.data;
-  if (!audioData) throw new Error("no audio data in response");
-
-  const buf = Buffer.from(audioData, "base64");
-  mkdirSync(path.dirname(outputPath), { recursive: true });
-  writeFileSync(outputPath, buf);
-
-  const stats = readFileSync(outputPath);
-  return { path: outputPath, size: stats.length, speakerVoice };
 }
 
 export default definePluginEntry({
@@ -77,8 +119,8 @@ export default definePluginEntry({
         properties: {
           persona: {
             type: "string",
-            description: "Persona key from tts.personas (e.g., mia, chloe, su_da, milo, dean, miao_tang, mo_li, bai_hua, mimo_default)",
-            enum: ["mia", "chloe", "su_da", "milo", "dean", "miao_tang", "mo_li", "bai_hua", "mimo_default"]
+            description: "Persona key from tts.personas (e.g., mia, chloe, su_da, milo, dean, miao_tang, mo_li, bai_hua, mimo_default, lord-of-the-rings)",
+            enum: ["mia", "chloe", "su_da", "milo", "dean", "miao_tang", "mo_li", "bai_hua", "mimo_default", "lord-of-the-rings"]
           },
           text: {
             type: "string",
@@ -107,7 +149,8 @@ export default definePluginEntry({
             miao_tang: "miao_tang",
             mo_li: "mo_li",
             bai_hua: "bai_hua",
-            mimo_default: "mimo_default"
+            mimo_default: "mimo_default",
+            "lord-of-the-rings": "lord-of-the-rings"
           };
           const voiceLabel = voiceMap[persona] || persona;
           // Caller should provide the index/filename via outputPath; fallback to tmp
