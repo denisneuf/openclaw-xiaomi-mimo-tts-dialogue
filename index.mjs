@@ -64,7 +64,7 @@ export default definePluginEntry({
           const config = JSON.parse(readFileSync(
             path.resolve(os.homedir(), ".openclaw/openclaw.json"), "utf8"
           ));
-          personas = config.messages?.tts?.personas || {};
+          personas = config.tts?.personas || config.messages?.tts?.personas || {};
         } catch (e) { /* ignore */ }
 
         for (const seg of segments) {
