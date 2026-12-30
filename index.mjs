@@ -119,8 +119,7 @@ export default definePluginEntry({
         properties: {
           persona: {
             type: "string",
-            description: "Persona key from tts.personas (e.g., mia, chloe, su_da, milo, dean, miao_tang, mo_li, bai_hua, mimo_default, lord-of-the-rings)",
-            enum: ["mia", "chloe", "su_da", "milo", "dean", "miao_tang", "mo_li", "bai_hua", "mimo_default", "lord-of-the-rings"]
+            description: "Persona key from tts.personas (e.g., mia, chloe, su_da, milo, dean, miao_tang, mo_li, bai_hua, mimo_default, lord-of-the-rings, young_man, mature_man_deep, young_woman, mature_woman)"
           },
           text: {
             type: "string",
@@ -136,24 +135,10 @@ export default definePluginEntry({
       async execute(toolCallId, params, signal, onUpdate) {
         const { persona, text, outputPath } = params;
 
-        // Determine output path: if not provided, use test_story/cap01/raw/ with manifest-style name
+        // Determine output path: if not provided, fallback to tmp
         let finalOutputPath = outputPath;
         if (!finalOutputPath) {
-          // Map persona to voice label for filename
-          const voiceMap = {
-            mia: "mia",
-            chloe: "chloe",
-            su_da: "su_da",
-            milo: "milo",
-            dean: "dean",
-            miao_tang: "miao_tang",
-            mo_li: "mo_li",
-            bai_hua: "bai_hua",
-            mimo_default: "mimo_default",
-            "lord-of-the-rings": "lord-of-the-rings"
-          };
-          const voiceLabel = voiceMap[persona] || persona;
-          // Caller should provide the index/filename via outputPath; fallback to tmp
+          const voiceLabel = persona;
           finalOutputPath = path.join(os.tmpdir(), `synth-${Date.now()}-${voiceLabel}.mp3`);
         }
 
