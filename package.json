@@ -1,9 +1,37 @@
 {
-  "name": "xiaomi-mimo-tts-dialogue",
-  "version": "1.0.0",
-  "private": true,
-  "description": "OpenClaw plugin — multi-voice dialogue for Xiaomi MiMo built-in TTS",
+  "name": "@denisneuf/openclaw-xiaomi-mimo-tts-dialogue",
+  "version": "1.1.0",
+  "description": "OpenClaw plugin: multi-voice dialogue and per-line synthesis with Xiaomi MiMo TTS voices",
+  "license": "MIT",
+  "author": "denisneuf",
+  "homepage": "https://github.com/denisneuf/openclaw-xiaomi-mimo-tts-dialogue",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/denisneuf/openclaw-xiaomi-mimo-tts-dialogue.git"
+  },
+  "keywords": [
+    "openclaw",
+    "plugin",
+    "tts",
+    "xiaomi",
+    "mimo",
+    "dialogue",
+    "voice"
+  ],
+  "files": [
+    "index.mjs",
+    "openclaw.plugin.json",
+    "README.md",
+    "LICENSE"
+  ],
   "openclaw": {
-    "extensions": ["./index.mjs"]
+    "extensions": ["./index.mjs"],
+    "compat": {
+      "pluginApi": ">=2026.12.24",
+      "minGatewayVersion": "2026.12.24"
+    },
+    "build": {
+      "openclawVersion": "2026.12.24"
+    }
   }
 }
