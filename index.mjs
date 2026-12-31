@@ -12,7 +12,7 @@ const DEFAULT_BASE_URL = "https://api.xiaomimimo.com/v1";
 const API_KEY_ENV = "XIAOMI_API_KEY";
 
 // Shared synthesis logic used by both the command and the tool
-async function synthesizeSegment({ persona, text, outputPath }) {
+async function synthesizeSegment({ persona, text, outputPath, style: lineStyle }) {
   // Load personas from openclaw.json
   let personas = {};
   try {
@@ -44,8 +44,14 @@ async function synthesizeSegment({ persona, text, outputPath }) {
   // speaker_voice, 85 Hz desde el webchat). Sin mensaje user en básicas,
   // igual que el core sin estilo configurado.
   const model = isVoiceDesign ? VOICEDESIGN_MODEL : DEFAULT_MODEL;
-  const messages = isVoiceDesign
-    ? [{ role: "user", content: style }, { role: "assistant", content: text }]
+  // Estilo por línea: en básicas va en el mensaje user si se pide; en
+  // VoiceDesign se añade al estilo de la persona. Sin estilo, básicas sin
+  // mensaje user, como el core.
+  const userContent = isVoiceDesign
+    ? (lineStyle ? `${style} ${lineStyle}` : style)
+    : lineStyle;
+  const messages = userContent
+    ? [{ role: "user", content: userContent }, { role: "assistant", content: text }]
     : [{ role: "assistant", content: text }];
   const audioConfig = isVoiceDesign
     ? { format: "mp3", optimize_text_preview: false }
@@ -99,6 +105,10 @@ export default definePluginEntry({
             type: "string",
             description: "Text to synthesize"
           },
+          style: {
+            type: "string",
+            description: "Optional per-line style instruction in English, e.g. 'angry, fast pace' or 'whispering, sad'. Sent as the user message for predefined voices; appended to the persona style for VoiceDesign."
+          },
           outputPath: {
             type: "string",
             description: "Optional explicit output path. If omitted, saves to test_story/cap01/raw/<manifest-filename>.mp3"
@@ -107,7 +117,7 @@ export default definePluginEntry({
         required: ["persona", "text"]
       },
       async execute(toolCallId, params, signal, onUpdate) {
-        const { persona, text, outputPath } = params;
+        const { persona, text, outputPath, style } = params;
 
         // Determine output path: if not provided, fallback to tmp
         let finalOutputPath = outputPath;
@@ -117,7 +127,7 @@ export default definePluginEntry({
         }
 
         try {
-          const result = await synthesizeSegment({ persona, text, outputPath: finalOutputPath });
+          const result = await synthesizeSegment({ persona, text, outputPath: finalOutputPath, style });
           // Get duration via ffprobe if available
           let duration = null;
           try {
