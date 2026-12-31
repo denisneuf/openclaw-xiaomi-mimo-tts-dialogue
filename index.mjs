@@ -145,15 +145,18 @@ export default definePluginEntry({
             duration = parseFloat(stdout.trim());
           } catch {}
 
+          // OpenClaw registra la actividad de la herramienta desde content
+          // (lista de bloques); sin él salta tool_recording_failed en cada
+          // llamada aunque la síntesis salga bien.
           return {
-            text: `✅ Synthesized: ${path.basename(result.path)} (${(result.size / 1024).toFixed(1)} KB${duration ? `, ${duration.toFixed(2)}s` : ""})`,
+            content: [{ type: "text", text: `✅ Synthesized: ${path.basename(result.path)} (${(result.size / 1024).toFixed(1)} KB${duration ? `, ${duration.toFixed(2)}s` : ""})` }],
             path: result.path,
             size: result.size,
             duration,
             speakerVoice: result.speakerVoice
           };
         } catch (e) {
-          return { text: `❌ Synthesis failed: ${e.message}`, isError: true };
+          return { content: [{ type: "text", text: `❌ Synthesis failed: ${e.message}` }], isError: true };
         }
       }
     });
