@@ -10,6 +10,11 @@ const PROVIDER_ID = "xiaomi-mimo-tts-dialogue";
 const DEFAULT_MODEL = "mimo-v2.5-tts";
 const DEFAULT_BASE_URL = "https://api.xiaomimimo.com/v1";
 const API_KEY_ENV = "XIAOMI_API_KEY";
+// Límites para que un comando o una llamada no puedan disparar el gasto
+// ni escribir fuera de audio: segmentos y longitud por segmento en /xd,
+// y salida siempre a un .mp3 en synthesize.
+const MAX_SEGMENTS = 50;
+const MAX_SEGMENT_CHARS = 2000;
 
 // Shared synthesis logic used by both the command and the tool
 async function synthesizeSegment({ persona, text, outputPath, style: lineStyle }) {
@@ -111,7 +116,7 @@ export default definePluginEntry({
           },
           outputPath: {
             type: "string",
-            description: "Optional explicit output path. If omitted, saves to test_story/cap01/raw/<manifest-filename>.mp3"
+            description: "Optional explicit output path; must end in .mp3. If omitted, saves to a temp file."
           }
         },
         required: ["persona", "text"]
@@ -119,11 +124,15 @@ export default definePluginEntry({
       async execute(toolCallId, params, signal, onUpdate) {
         const { persona, text, outputPath, style } = params;
 
-        // Determine output path: if not provided, fallback to tmp
+        // Determine output path: if not provided, fallback to tmp.
+        // Una ruta explícita tiene que ser un .mp3: la herramienta genera
+        // audio y no debe poder sobrescribir ficheros de otro tipo.
         let finalOutputPath = outputPath;
         if (!finalOutputPath) {
           const voiceLabel = persona;
           finalOutputPath = path.join(os.tmpdir(), `synth-${Date.now()}-${voiceLabel}.mp3`);
+        } else if (!/\.mp3$/i.test(finalOutputPath)) {
+          return { content: [{ type: "text", text: `❌ Synthesis failed: outputPath must end in .mp3: ${finalOutputPath}` }], isError: true };
         }
 
         try {
@@ -168,7 +177,7 @@ export default definePluginEntry({
       name: "xd",
       description: "Generate multi-voice dialogue. Usage: /xd voice:: text || voice:: text [--title <name> --out <dir>]",
       acceptsArgs: true,
-      requireAuth: false,
+      requireAuth: true,
       handler(ctx) {
         const args = (ctx.args || "").trim();
         const parts = args.split(/\s+/);
@@ -206,6 +215,15 @@ export default definePluginEntry({
 
         if (segments.length < 2) {
           return { text: `⚠️ Need at least 2 segments (found ${segments.length}).\nFormat: /xd voice:: text || voice:: text` };
+        }
+
+        if (segments.length > MAX_SEGMENTS) {
+          return { text: `⚠️ Too many segments (found ${segments.length}, max ${MAX_SEGMENTS}).` };
+        }
+
+        const tooLong = segments.findIndex((seg) => seg.text.length > MAX_SEGMENT_CHARS);
+        if (tooLong >= 0) {
+          return { text: `⚠️ Segment ${tooLong + 1} is too long (${segments[tooLong].text.length} chars, max ${MAX_SEGMENT_CHARS}).` };
         }
 
         // Resolve persona names to speakerVoice values via openclaw.json

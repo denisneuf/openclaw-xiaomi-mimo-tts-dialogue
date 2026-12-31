@@ -113,6 +113,11 @@ Note: plugin commands like `/xd` only run in channels with native commands (Disc
 
 ## Changelog
 
+### 1.1.1
+
+- `/xd` now requires command authorization, with caps of 50 segments and 2000 characters per segment.
+- `synthesize` output paths must end in `.mp3`.
+
 ### 1.1.0
 
 - `synthesize` tool: per-line synthesis with persona, text, optional acting `style`, and exact output path.
