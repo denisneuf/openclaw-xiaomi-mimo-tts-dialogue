@@ -2,6 +2,8 @@
 
 OpenClaw plugin for multi-voice dialogues and per-line synthesis with Xiaomi MiMo TTS voices: the built-in English and Chinese voices, plus your VoiceDesign personas.
 
+Companion plugin: [Xiaomi MiMo VoiceDesign](https://github.com/denisneuf/openclaw-xiaomi-mimo-tts-voicedesign) registers the `xiaomi-voicedesign` speech provider for custom voices from text descriptions. This dialogue plugin also works on its own with the built-in voices.
+
 Two ways to use it:
 
 - **`/xd` command** — one dialogue, several voices, one combined MP3.
@@ -23,6 +25,8 @@ openclaw plugins install --link ./openclaw-xiaomi-mimo-tts-dialogue
 ```
 
 Restart the gateway after installing.
+
+Installing without a version follows the latest ClawHub release on later updates. Installing an exact version, such as `clawhub:@denisneuf/openclaw-xiaomi-mimo-tts-dialogue@1.1.1`, pins that version: `openclaw plugins update xiaomi-mimo-tts-dialogue` will stay on it. To move a pinned install to another release, stop the gateway and install that release explicitly with `--force --no-enable`, then start the gateway again.
 
 ## Requirements
 
@@ -64,7 +68,7 @@ The agent calls `synthesize` once per line:
 | `persona` | yes | Persona name from `tts.personas` (built-in or VoiceDesign) |
 | `text` | yes | Exact text to speak. Xiaomi emotion tags such as `[laughing]`, `[pause]`, `[crying]` go inside the text |
 | `style` | no | Acting instruction in English for this line, e.g. `"angry, shouting, fast pace"` |
-| `outputPath` | no | Where to save the MP3. Defaults to a temp file |
+| `outputPath` | no | Where to save the MP3; must end in `.mp3`. Defaults to a temp file |
 
 Returns the file path, size, duration, and the voice used.
 
@@ -89,7 +93,7 @@ Voices can be a `speakerVoice` value directly (`Chloe`, `苏打`, `冰糖`, `Mia
 
 Saves one MP3 per segment plus a combined MP3.
 
-Note: plugin commands like `/xd` only run in channels with native commands (Discord, Slack, ...), not in webchat. The `synthesize` tool works anywhere the agent runs.
+Note: `/xd` requires command authorization, accepts at most 50 segments of at most 2000 characters each, and only runs in channels with native commands (Discord, Slack, ...), not in webchat. The `synthesize` tool works anywhere the agent runs.
 
 ## Built-in voices
 
